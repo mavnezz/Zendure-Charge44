@@ -74,6 +74,16 @@ def test_holds_cheap_hours_to_save_battery_for_expensive_ones():
     assert _actions(steps)[2:] == [NORMAL, NORMAL]
 
 
+def test_actions_limit_what_the_plan_may_do():
+    """Same case without HOLD (fixed tariff): the battery covers the house now
+    and the cheap hour refills it instead."""
+    bat = _bat()
+    energy = 384.0 + 600.0 / 0.894
+    steps = optimise(_slots([0.10, 0.10, 0.40, 0.40]), bat, energy, actions=(NORMAL, CHARGE))
+    assert HOLD not in _actions(steps)
+    assert _actions(steps)[0] == NORMAL
+
+
 def test_charges_only_what_is_needed():
     """One expensive hour of 300 W needs one cheap charge slot, not four."""
     steps = optimise(_slots([0.10] * 4 + [0.50]), _bat(), 384.0)

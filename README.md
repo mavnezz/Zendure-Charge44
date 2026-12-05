@@ -5,7 +5,7 @@
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://hacs.xyz)
 [![Tests](https://img.shields.io/github/actions/workflow/status/mavnezz/Zendure-Charge44/tests.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/mavnezz/Zendure-Charge44/actions/workflows/tests.yml)
 
-Home Assistant custom integration that controls a **Zendure SolarFlow 800 Pro** over local MQTT. Combines dynamic zero-export regulation (against a Shelly 3EM Pro) with a **cost-optimal charge / hold / discharge schedule** over the Tibber price horizon, using your measured round-trip efficiency, a learned weekday load profile and the solar forecast.
+Home Assistant custom integration that controls a **Zendure SolarFlow 800 Pro** over local MQTT. Combines dynamic zero-export regulation (against a Shelly 3EM Pro) with a **cost-optimal charge / hold / discharge schedule** over the Tibber price horizon, using your measured round-trip efficiency, a learned weekday load profile and the solar forecast. On a fixed tariff it runs the same regulation with the battery always covering the house.
 
 No cloud, no middleware — speaks directly to your local MQTT broker.
 
@@ -22,6 +22,8 @@ With a Tibber API token, charge44 plans every 15-minute slot of the known price 
 
 The plan minimises the grid bill. No thresholds to tune: it only buys energy whose later use pays for the round-trip losses, only as much as the battery can actually deliver into the expected house load, and leaves room for the sun. It re-plans every slot from the measured SOC, and on new prices or setting changes.
 
+**Fixed tariff:** choose *Fixed price* instead of Tibber and enter the price (ct/kWh). charge44 then feeds the plan, the price sensors and the EUR counters one price in every 15-minute slot of today and tomorrow. With one price around the clock grid charging never pays and holding only saves the conversion losses on energy the hub's own draw uses up later (~1 ct a day), so the plan is **normal** in every slot: PV covers the house first, the battery the rest, PV surplus charges the battery. The reserve top-up still keeps the standby drain from emptying the battery, and **Charge Manual** still works.
+
 ### 3. Battery ledger
 Tracks what the usable energy in the battery (above SOC Min) cost: grid charges at their price, PV at 0 €. Shown as **Battery cost basis** (ct/kWh); the EUR counters count real grid charging only.
 
@@ -34,7 +36,7 @@ Tracks what the usable energy in the battery (above SOC Min) cost: grid charges 
 - Zendure SolarFlow 800 Pro with local MQTT enabled in the device settings. The device must publish on topics like `Zendure/sensor/<SN>/...` and listen on `.../set`.
 - Shelly 3EM Pro (or compatible) publishing `total_act_power` on `<device_id>/events/rpc`.
 - Both devices on the same MQTT broker as Home Assistant.
-- (Optional) Tibber account + API token for the optimizer.
+- (Optional) Tibber account + API token for the optimizer — or just the price of a fixed tariff.
 - (Optional) Solar forecast sensors (kWh remaining today / tomorrow), e.g. Forecast.Solar or PV-forecast.
 
 > **Required for grid charging:** the device's **"On-grid Input Mode"** must be enabled in the Zendure mobile app, set to your desired charge power (e.g. 800 or 1000 W). Without this app-side setting the firmware accepts the MQTT commands (`acMode=Input`, `inputLimit=...`) but never actually pulls from the grid — every status topic looks correct, yet `gridInputPower` stays at 0.
@@ -56,10 +58,10 @@ Copy `custom_components/charge44/` into `<HA_config>/custom_components/charge44/
 Three steps in the config flow:
 
 1. **Devices** — the plugin scans MQTT for 3 seconds and offers detected Zendure SNs and Shelly IDs as dropdowns. Manual entry stays available if your devices don't auto-detect.
-2. **Tibber + solar forecast** (all optional) — paste the API token, pick the solar sensor for *remaining today* and the one for *tomorrow*. Leave blank if you only want zero-export regulation.
+2. **Tariff + solar forecast** (all optional) — choose **Tibber** and paste the API token, or **Fixed price** and enter it in ct/kWh (gross, as on the bill); pick the solar sensor for *remaining today* and the one for *tomorrow*. Tibber with an empty token gives zero-export regulation only.
 3. **Tibber home** — only shown when the account has multiple homes.
 
-Token, home and forecast sensors can be changed later via **Configure** (options flow).
+Tariff, fixed price, token, home and forecast sensors can be changed later via **Configure** (options flow); saving reloads the integration. On a fixed price the Tibber token stays stored, so switching back needs no new token.
 
 Requires Home Assistant **2025.10** or newer (with the recorder, for seeding the load profile).
 
@@ -109,10 +111,10 @@ Entity IDs below are the usual ones; Home Assistant may prefix new entities with
 - `charge44.force_charge` — one-shot grid charge up to SOC Max right now (same as **Charge Manual**).
 - `charge44.stop_charge` — stop grid charging; turns **Charge Manual** off and keeps the optimizer from grid-charging until its current planned charge period has ended.
 - `charge44.set_target_soc` — set SOC Max (51–100 %); same as the slider, also forwarded to the device.
-- `charge44.refresh_prices` — re-fetch Tibber prices now (and re-plan).
+- `charge44.refresh_prices` — re-fetch Tibber prices now, or rebuild the fixed-price timeline (and re-plan).
 
 ### Health & events
-`sensor.charge44_health` reports the worst current condition: `ok`, `shelly_stale`, `temperature_too_cold` / `temperature_too_hot`, `zendure_drift`, `zendure_not_charging`, `tibber_offline`.
+`sensor.charge44_health` reports the worst current condition: `ok`, `shelly_stale`, `temperature_too_cold` / `temperature_too_hot`, `zendure_drift`, `zendure_not_charging`, `tibber_offline` (Tibber tariff only).
 
 Events on the HA bus (for automations): `charge44_cheap_charge_started` (with `reason`), `charge44_cheap_charge_ended`, `charge44_temperature_guard`, `charge44_drift_detected`, `charge44_charge_stalled`.
 
@@ -141,7 +143,7 @@ Hysteresis: only publish when the change exceeds the deadzone (5 W) AND the last
 ### Optimizer
 Dynamic programming over the energy stored in the battery (20 Wh steps), slot by slot over all known prices:
 ```
-inputs   prices            Tibber, 15-min (or hourly) slots
+inputs   prices            Tibber, 15-min (or hourly) slots — or one fixed price
          SOC, SOC Min/Max  live / sliders
          charge power      1000 W (inputLimit), inverter ceiling from inverseMaxPower
          round trip η      conversion round trip without the hub's own draw,
@@ -212,6 +214,7 @@ pytest tests/ -v
 ```
 
 Suites:
+- `tests/test_fixed_price.py` — fixed tariff: the price timeline (DST days included), fetch, health, a plan that always covers the house
 - `tests/test_optimizer.py` — the DP: charging only when it pays, holding for pricier slots, partial charges, PV, negative prices, SOC limits; sun-bow PV distribution
 - `tests/test_load_profile.py` — weekday × hour profile, learning, fallbacks, persistence
 - `tests/test_standby.py` — standby-drain windows, BMS corrections, averaging, loss split / energy-balance fit

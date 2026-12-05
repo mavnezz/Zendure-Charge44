@@ -125,6 +125,7 @@ def coord():
     obj._forecast_entity = None
     obj._forecast_tomorrow_entity = None
     obj._tibber = None
+    obj._fixed_price = None
     obj._last_published = None
     obj._last_publish_ts = 0.0
     obj._last_energy_ts = 0.0

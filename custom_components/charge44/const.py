@@ -9,6 +9,11 @@ CONF_TIBBER_TOKEN = "tibber_token"
 CONF_TIBBER_HOME_ID = "tibber_home_id"
 CONF_FORECAST_ENTITY = "forecast_entity"
 CONF_FORECAST_TOMORROW_ENTITY = "forecast_tomorrow_entity"
+CONF_TARIFF = "tariff"
+CONF_FIXED_PRICE = "fixed_price"  # ct/kWh, with TARIFF_FIXED
+
+TARIFF_TIBBER = "tibber"  # dynamic prices from the Tibber API
+TARIFF_FIXED = "fixed"  # one price around the clock
 
 # Zendure topic patterns (state topics; append "/set" for commands)
 TOPIC_ZENDURE_SENSOR = "Zendure/sensor/{sn}/{prop}"

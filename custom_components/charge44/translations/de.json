@@ -15,14 +15,18 @@
         }
       },
       "tibber": {
-        "title": "Tibber + Solar-Prognose (optional)",
-        "description": "Tibber-API-Token für preisbasiertes Laden. Solar-Prognose-Sensoren (Rest heute, morgen) wählen, damit der Optimierer die Sonne einplant. Alles optional.",
+        "title": "Tarif + Solar-Prognose (optional)",
+        "description": "Tarif wählen: Tibber (dynamische Preise, braucht den API-Token) oder ein fester Preis rund um die Uhr. Solar-Prognose-Sensoren (Rest heute, morgen) wählen, damit der Optimierer die Sonne einplant. Ohne Token gibt es keine Preise.",
         "data": {
+          "tariff": "Tarif",
+          "fixed_price": "Festpreis (ct/kWh)",
           "tibber_token": "Tibber-API-Token",
           "forecast_entity": "Solar-Prognose-Sensor (verbleibend heute, kWh)",
           "forecast_tomorrow_entity": "Solar-Prognose-Sensor (morgen, kWh — optional)"
         },
         "data_description": {
+          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert. Der Tibber-Token bleibt für den Rückwechsel gespeichert.",
+          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler.",
           "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie über das Tageslicht von morgen und plant das Netzladen der Nacht darum herum."
         }
       },
@@ -35,7 +39,8 @@
       }
     },
     "error": {
-      "invalid_token": "Tibber-API-Token ungültig oder keine Zuhause gefunden."
+      "invalid_token": "Tibber-API-Token ungültig oder keine Zuhause gefunden.",
+      "fixed_price_required": "Bitte den Festpreis in ct/kWh eintragen."
     },
     "abort": {
       "single_instance_allowed": "Nur eine charge44-Instanz erlaubt."
@@ -45,13 +50,17 @@
     "step": {
       "init": {
         "title": "charge44-Optionen",
-        "description": "Tibber-Token oder Solar-Prognose-Sensor ändern. Leerer Token deaktiviert Cheap-Charge.",
+        "description": "Tarif, Tibber-Token oder Solar-Prognose-Sensor ändern. Mit Tibber und leerem Token gibt es keine Preise: nur Nulleinspeisung.",
         "data": {
+          "tariff": "Tarif",
+          "fixed_price": "Festpreis (ct/kWh)",
           "tibber_token": "Tibber-API-Token",
           "forecast_entity": "Solar-Prognose-Sensor",
           "forecast_tomorrow_entity": "Solar-Prognose-Sensor (morgen)"
         },
         "data_description": {
+          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert. Der Tibber-Token bleibt für den Rückwechsel gespeichert.",
+          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler.",
           "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie über das Tageslicht von morgen und plant das Netzladen der Nacht darum herum."
         }
       },
@@ -63,7 +72,16 @@
       }
     },
     "error": {
-      "invalid_token": "Tibber-API-Token ungültig."
+      "invalid_token": "Tibber-API-Token ungültig.",
+      "fixed_price_required": "Bitte den Festpreis in ct/kWh eintragen."
+    }
+  },
+  "selector": {
+    "tariff": {
+      "options": {
+        "tibber": "Tibber (dynamisch)",
+        "fixed": "Festpreis"
+      }
     }
   }
 }

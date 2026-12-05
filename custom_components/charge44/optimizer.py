@@ -131,13 +131,14 @@ def _best(
     nxt: tuple[list[float], list[float]],
     step_wh: float,
     switch_eur: float,
+    actions: tuple[str, ...] = ACTIONS,
 ) -> tuple[float, str, float, float]:
     """(cost to go, action, next energy, grid Wh) of the cheapest action.
 
     `charging` is whether the previous slot was a grid charge; `nxt` holds the
     next slot's cost to go for (not charging, charging)."""
     best: tuple[float, str, float, float] | None = None
-    for action in ACTIONS:
+    for action in actions:
         e2, grid = _simulate(action, energy, slot, bat, eta_in, eta_out)
         now_charging = action == CHARGE
         cost = grid * slot.price / 1000.0 + _interp(nxt[now_charging], e2, step_wh)
@@ -157,9 +158,11 @@ def optimise(
     step_wh: float = 20.0,
     charging: bool = False,
     switch_eur: float = SWITCH_EUR,
+    actions: tuple[str, ...] = ACTIONS,
 ) -> list[Step]:
     """Cheapest action per slot, starting from `energy_wh` stored; `charging`
-    is whether the device is grid-charging right now."""
+    is whether the device is grid-charging right now; `actions` limits what the
+    plan may do (NORMAL first: it wins ties)."""
     if not slots or bat.capacity_wh <= 0:
         return []
     eta = min(1.0, max(0.5, bat.efficiency))
@@ -180,7 +183,7 @@ def optimise(
         layers.append(
             tuple(
                 [
-                    _best(e, flag, slot, bat, eta_in, eta_out, nxt, step_wh, switch_eur)[0]
+                    _best(e, flag, slot, bat, eta_in, eta_out, nxt, step_wh, switch_eur, actions)[0]
                     for e in states
                 ]
                 for flag in (False, True)
@@ -192,7 +195,7 @@ def optimise(
     energy = min(max(energy_wh, 0.0), bat.capacity_wh)
     for i, slot in enumerate(slots):
         _, action, e2, grid = _best(
-            energy, charging, slot, bat, eta_in, eta_out, layers[i + 1], step_wh, switch_eur
+            energy, charging, slot, bat, eta_in, eta_out, layers[i + 1], step_wh, switch_eur, actions
         )
         steps.append(Step(slot.start, action, energy, slot.price, grid))
         energy, charging = e2, action == CHARGE

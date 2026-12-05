@@ -5,6 +5,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Callable
 
 from homeassistant.components import mqtt
@@ -23,9 +24,11 @@ from .const import (
     CHARGE_STALL_AFTER,
     CHARGE_STALL_SOC_MARGIN,
     CHARGE_STALL_W,
+    CONF_FIXED_PRICE,
     CONF_FORECAST_ENTITY,
     CONF_FORECAST_TOMORROW_ENTITY,
     CONF_SHELLY_ID,
+    CONF_TARIFF,
     CONF_TIBBER_HOME_ID,
     CONF_TIBBER_TOKEN,
     CONF_ZENDURE_BATTERY_SNS,
@@ -68,6 +71,8 @@ from .const import (
     SIGNAL_UPDATE,
     STALE_GRID_AFTER,
     TARGET_SOC_MIN,
+    TARIFF_FIXED,
+    TARIFF_TIBBER,
     TIBBER_POLL_INTERVAL,
     TIBBER_STALE_AFTER,
     TOPIC_SHELLY_RPC,
@@ -80,9 +85,11 @@ from .const import (
     ZENDURE_SENSORS,
 )
 from .discovery import clear_legacy_discovery, pack_info, publish_zendure_discovery
+from .fixed_price import fixed_prices
 from .load_profile import LoadProfile, hourly_means
 from .standby import StandbyMeter, fit_losses
 from .optimizer import (
+    ACTIONS,
     CHARGE,
     HOLD,
     NORMAL,
@@ -265,6 +272,11 @@ class Charge44Coordinator:
         merged = {**entry.data, **entry.options}
         self._tibber_token: str | None = merged.get(CONF_TIBBER_TOKEN)
         self._tibber_home_id: str | None = merged.get(CONF_TIBBER_HOME_ID)
+        # Fixed tariff: one price (EUR/kWh) in every slot instead of Tibber's.
+        self._fixed_price: float | None = None
+        fixed = merged.get(CONF_FIXED_PRICE)
+        if merged.get(CONF_TARIFF, TARIFF_TIBBER) == TARIFF_FIXED and fixed:
+            self._fixed_price = float(fixed) / 100.0
         self._forecast_entity: str | None = merged.get(CONF_FORECAST_ENTITY) or None
         self._forecast_tomorrow_entity: str | None = (
             merged.get(CONF_FORECAST_TOMORROW_ENTITY) or None
@@ -336,12 +348,13 @@ class Charge44Coordinator:
                 )
             )
 
-        # Tibber
-        if self._tibber_token and self._tibber_home_id:
+        # Prices: Tibber, or the fixed tariff's timeline
+        if self._fixed_price is None and self._tibber_token and self._tibber_home_id:
             session = async_get_clientsession(self.hass)
             self._tibber = TibberApiClient(
                 session, self._tibber_token, self._tibber_home_id
             )
+        if self._tibber is not None or self._fixed_price is not None:
             # Don't hold up HA setup on a slow Tibber API.
             self.entry.async_create_background_task(
                 self.hass, self._fetch_prices(), "charge44_initial_price_fetch"
@@ -399,12 +412,18 @@ class Charge44Coordinator:
         except Exception as err:
             _LOGGER.warning("charge44: Zendure discovery publish failed: %s", err)
 
+        if self._tibber is not None:
+            tariff = "tibber"
+        elif self._fixed_price is not None:
+            tariff = f"fixed {self._fixed_price * 100:.2f} ct/kWh"
+        else:
+            tariff = "none"
         _LOGGER.info(
-            "charge44 started: zendure=%s batteries=%s shelly=%s tibber=%s",
+            "charge44 started: zendure=%s batteries=%s shelly=%s tariff=%s",
             self.zendure_sn,
             self._battery_sns,
             self.shelly_id,
-            bool(self._tibber),
+            tariff,
         )
 
     async def async_stop(self) -> None:
@@ -912,9 +931,12 @@ class Charge44Coordinator:
         await self._fetch_prices()
 
     async def _fetch_prices(self) -> None:
-        if self._tibber is None:
+        if self._fixed_price is not None:
+            prices = fixed_prices(dt_util.now(), self._fixed_price)
+        elif self._tibber is not None:
+            prices = await self._tibber.async_get_prices()
+        else:
             return
-        prices = await self._tibber.async_get_prices()
         if not prices:
             return
         self._last_price_ok_ts = time.monotonic()
@@ -1218,7 +1240,12 @@ class Charge44Coordinator:
         slots, battery, energy, charging = inputs
         try:
             steps = await self.hass.async_add_executor_job(
-                optimise, slots, battery, energy, OPTIMIZER_STEP_WH, charging
+                partial(optimise, actions=self._plan_actions()),
+                slots,
+                battery,
+                energy,
+                OPTIMIZER_STEP_WH,
+                charging,
             )
         except Exception as err:  # never let a planning bug stop the regulation
             _LOGGER.warning("charge44: optimizer failed: %s", err)
@@ -1238,7 +1265,9 @@ class Charge44Coordinator:
             return
         slots, battery, energy, charging = inputs
         self._store_plan(
-            optimise(slots, battery, energy, OPTIMIZER_STEP_WH, charging),
+            optimise(
+                slots, battery, energy, OPTIMIZER_STEP_WH, charging, actions=self._plan_actions()
+            ),
             slots,
             battery,
             current["start"] if current else None,
@@ -1297,6 +1326,16 @@ class Charge44Coordinator:
             self._coverable.get(local.weekday(), local.hour),
             self._load.get(local.weekday(), local.hour),
         )
+
+    def _plan_actions(self) -> tuple[str, ...]:
+        """What the plan may do. On a fixed tariff only NORMAL: with one price
+        around the clock, holding (or charging, which holds too) only saves the
+        conversion losses on energy the hub's own draw uses up later — ~1 ct a
+        day, while the house runs on the grid next to a charged battery. The
+        reserve top-up still guards SOC Min, price-blind as always."""
+        if self._fixed_price is not None:
+            return (NORMAL,)
+        return ACTIONS
 
     def _coverable_table(self) -> dict[str, list[float]]:
         """The coverable profile as the plan uses it (see _coverable_w)."""

@@ -12,6 +12,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -19,14 +22,18 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_FIXED_PRICE,
     CONF_FORECAST_ENTITY,
     CONF_FORECAST_TOMORROW_ENTITY,
     CONF_SHELLY_ID,
+    CONF_TARIFF,
     CONF_TIBBER_HOME_ID,
     CONF_TIBBER_TOKEN,
     CONF_ZENDURE_BATTERY_SNS,
     CONF_ZENDURE_SN,
     DOMAIN,
+    TARIFF_FIXED,
+    TARIFF_TIBBER,
 )
 from .tibber_api import TibberApiClient
 
@@ -89,29 +96,45 @@ class Charge44ConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip()
             self._forecasts = _forecast_options(user_input)
-            if not token:
+            if user_input.get(CONF_TARIFF) == TARIFF_FIXED:
+                price = user_input.get(CONF_FIXED_PRICE)
+                if not price or price <= 0:
+                    errors[CONF_FIXED_PRICE] = "fixed_price_required"
+                else:
+                    return self.async_create_entry(
+                        title="charge44",
+                        data={
+                            **self._devices,
+                            **self._forecasts,
+                            CONF_TARIFF: TARIFF_FIXED,
+                            CONF_FIXED_PRICE: float(price),
+                        },
+                    )
+            elif not token:
                 # Skip Tibber; apply forecast if set and finish.
                 return self.async_create_entry(
                     title="charge44", data={**self._devices, **self._forecasts}
                 )
-
-            session = async_get_clientsession(self.hass)
-            client = TibberApiClient(session, token)
-            homes = await client.async_get_homes()
-            if not homes:
-                errors["base"] = "invalid_token"
             else:
-                self._tibber_token = token
-                self._homes = homes
-                if len(homes) == 1:
-                    return self.async_create_entry(
-                        title="charge44",
-                        data=self._build_data(homes[0]["id"]),
-                    )
-                return await self.async_step_tibber_home()
+                session = async_get_clientsession(self.hass)
+                client = TibberApiClient(session, token)
+                homes = await client.async_get_homes()
+                if not homes:
+                    errors["base"] = "invalid_token"
+                else:
+                    self._tibber_token = token
+                    self._homes = homes
+                    if len(homes) == 1:
+                        return self.async_create_entry(
+                            title="charge44",
+                            data=self._build_data(homes[0]["id"]),
+                        )
+                    return await self.async_step_tibber_home()
 
         schema = vol.Schema(
             {
+                vol.Required(CONF_TARIFF, default=TARIFF_TIBBER): _tariff_selector(),
+                vol.Optional(CONF_FIXED_PRICE): _price_selector(),
                 vol.Optional(CONF_TIBBER_TOKEN, default=""): str,
                 vol.Optional(CONF_FORECAST_ENTITY): EntitySelector(
                     EntitySelectorConfig(domain="sensor")
@@ -198,6 +221,28 @@ class Charge44ConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+def _tariff_selector() -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[TARIFF_TIBBER, TARIFF_FIXED],
+            mode=SelectSelectorMode.LIST,
+            translation_key=CONF_TARIFF,
+        )
+    )
+
+
+def _price_selector() -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=0.01,
+            max=200,
+            step=0.01,
+            unit_of_measurement="ct/kWh",
+            mode=NumberSelectorMode.BOX,
+        )
+    )
+
+
 def _forecast_options(user_input: dict[str, Any]) -> dict[str, str]:
     """The forecast entities the user picked (empty ones left out)."""
     return {
@@ -208,8 +253,8 @@ def _forecast_options(user_input: dict[str, Any]) -> dict[str, str]:
 
 
 class Charge44OptionsFlow(OptionsFlow):
-    """Lets the user change Tibber token, home, and forecast entity without
-    removing/re-adding the integration."""
+    """Lets the user change the tariff (Tibber or a fixed price), Tibber token,
+    home, and forecast entity without removing/re-adding the integration."""
 
     def __init__(self, config_entry: ConfigEntry) -> None:
         self._config_entry = config_entry
@@ -223,34 +268,54 @@ class Charge44OptionsFlow(OptionsFlow):
 
         if user_input is not None:
             token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip() or None
+            tariff = user_input.get(CONF_TARIFF, TARIFF_TIBBER)
+            price = user_input.get(CONF_FIXED_PRICE)
             new_opts = dict(self._config_entry.options)
             new_opts.pop(CONF_FORECAST_ENTITY, None)
             new_opts.pop(CONF_FORECAST_TOMORROW_ENTITY, None)
             new_opts.update(_forecast_options(user_input))
+            new_opts[CONF_TARIFF] = tariff
+            if price:
+                new_opts[CONF_FIXED_PRICE] = float(price)
+            else:
+                new_opts.pop(CONF_FIXED_PRICE, None)
 
-            if token is None:
+            if tariff == TARIFF_FIXED:
+                if not price or price <= 0:
+                    errors[CONF_FIXED_PRICE] = "fixed_price_required"
+                else:
+                    # The Tibber token stays stored for switching back.
+                    return self.async_create_entry(title="", data=new_opts)
+            elif token is None:
                 new_opts.pop(CONF_TIBBER_TOKEN, None)
                 new_opts.pop(CONF_TIBBER_HOME_ID, None)
                 return self.async_create_entry(title="", data=new_opts)
-
-            # Validate token; if there are multiple homes, jump to selection.
-            session = async_get_clientsession(self.hass)
-            client = TibberApiClient(session, token)
-            homes = await client.async_get_homes()
-            if not homes:
-                errors["base"] = "invalid_token"
             else:
-                self._new_token = token
-                self._new_opts = new_opts
-                self._homes = homes
-                if len(homes) == 1:
-                    new_opts[CONF_TIBBER_TOKEN] = token
-                    new_opts[CONF_TIBBER_HOME_ID] = homes[0]["id"]
-                    return self.async_create_entry(title="", data=new_opts)
-                return await self.async_step_pick_home()
+                # Validate token; if there are multiple homes, jump to selection.
+                session = async_get_clientsession(self.hass)
+                client = TibberApiClient(session, token)
+                homes = await client.async_get_homes()
+                if not homes:
+                    errors["base"] = "invalid_token"
+                else:
+                    self._new_token = token
+                    self._new_opts = new_opts
+                    self._homes = homes
+                    if len(homes) == 1:
+                        new_opts[CONF_TIBBER_TOKEN] = token
+                        new_opts[CONF_TIBBER_HOME_ID] = homes[0]["id"]
+                        return self.async_create_entry(title="", data=new_opts)
+                    return await self.async_step_pick_home()
 
         schema = vol.Schema(
             {
+                vol.Required(
+                    CONF_TARIFF, default=data.get(CONF_TARIFF, TARIFF_TIBBER)
+                ): _tariff_selector(),
+                vol.Optional(
+                    CONF_FIXED_PRICE,
+                    description={"suggested_value": data.get(CONF_FIXED_PRICE)},
+                ): _price_selector(),
                 vol.Optional(
                     CONF_TIBBER_TOKEN,
                     default=data.get(CONF_TIBBER_TOKEN, ""),
