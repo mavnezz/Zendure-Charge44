@@ -14,20 +14,34 @@
           "shelly_id": "Visible as the topic prefix (e.g. shellypro3em-{id})"
         }
       },
-      "tibber": {
-        "title": "Tariff + solar forecast (optional)",
-        "description": "Pick your tariff: Tibber (dynamic prices, needs the API token) or a fixed price around the clock. Pick solar forecast sensors (remaining today, tomorrow) so the optimizer can plan around the sun. Leave the token empty to skip prices.",
+      "tariff": {
+        "title": "Tariff + solar forecast",
+        "description": "Pick your tariff: Tibber (dynamic prices) or a fixed price around the clock. The next step asks only for what it needs. Solar forecast sensors (remaining today, tomorrow) let the optimizer plan around the sun; both optional.",
         "data": {
           "tariff": "Tariff",
-          "fixed_price": "Fixed price (ct/kWh)",
-          "tibber_token": "Tibber API token",
           "forecast_entity": "Solar forecast entity (remaining today, kWh)",
           "forecast_tomorrow_entity": "Solar forecast entity (tomorrow, kWh — optional)"
         },
         "data_description": {
-          "tariff": "Tibber: the plan charges and holds by price. Fixed price: the battery covers the house; it only grid-charges to keep the standby drain from emptying it. The Tibber token stays stored for switching back.",
-          "fixed_price": "Gross price per kWh incl. VAT, as on your bill. Used for the plan and the EUR counters.",
+          "tariff": "Tibber: the plan charges and holds by price. Fixed price: the battery covers the house; it only grid-charges to keep the standby drain from emptying it.",
           "forecast_tomorrow_entity": "Tomorrow's PV total. The optimizer spreads it over tomorrow's daylight and plans tonight's grid charging around it."
+        }
+      },
+      "fixed_price": {
+        "title": "Fixed price",
+        "description": "Your price per kWh around the clock.",
+        "data": {
+          "fixed_price": "Fixed price (ct/kWh)"
+        },
+        "data_description": {
+          "fixed_price": "Gross price per kWh incl. VAT, as on your bill. Used for the plan and the EUR counters. The Tibber token stays stored for switching back."
+        }
+      },
+      "tibber": {
+        "title": "Tibber",
+        "description": "Enter your Tibber API token. Leave it empty to run without prices: zero-export regulation only.",
+        "data": {
+          "tibber_token": "Tibber API token"
         }
       },
       "tibber_home": {
@@ -50,18 +64,32 @@
     "step": {
       "init": {
         "title": "charge44 options",
-        "description": "Change the tariff, Tibber token or solar forecast entity. With Tibber and an empty token there are no prices: zero-export regulation only.",
+        "description": "Change the tariff or the solar forecast sensors. The next step asks for the fixed price or the Tibber token.",
         "data": {
           "tariff": "Tariff",
-          "fixed_price": "Fixed price (ct/kWh)",
-          "tibber_token": "Tibber API token",
           "forecast_entity": "Solar forecast entity",
           "forecast_tomorrow_entity": "Solar forecast entity (tomorrow)"
         },
         "data_description": {
-          "tariff": "Tibber: the plan charges and holds by price. Fixed price: the battery covers the house; it only grid-charges to keep the standby drain from emptying it. The Tibber token stays stored for switching back.",
-          "fixed_price": "Gross price per kWh incl. VAT, as on your bill. Used for the plan and the EUR counters.",
+          "tariff": "Tibber: the plan charges and holds by price. Fixed price: the battery covers the house; it only grid-charges to keep the standby drain from emptying it.",
           "forecast_tomorrow_entity": "Tomorrow's PV total. The optimizer spreads it over tomorrow's daylight and plans tonight's grid charging around it."
+        }
+      },
+      "fixed_price": {
+        "title": "Fixed price",
+        "description": "Your price per kWh around the clock.",
+        "data": {
+          "fixed_price": "Fixed price (ct/kWh)"
+        },
+        "data_description": {
+          "fixed_price": "Gross price per kWh incl. VAT, as on your bill. Used for the plan and the EUR counters. The Tibber token stays stored for switching back."
+        }
+      },
+      "tibber": {
+        "title": "Tibber",
+        "description": "Enter your Tibber API token. Leave it empty to run without prices: zero-export regulation only.",
+        "data": {
+          "tibber_token": "Tibber API token"
         }
       },
       "pick_home": {

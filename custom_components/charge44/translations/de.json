@@ -14,20 +14,34 @@
           "shelly_id": "Steht als Topic-Präfix (z. B. shellypro3em-{id})"
         }
       },
-      "tibber": {
-        "title": "Tarif + Solar-Prognose (optional)",
-        "description": "Tarif wählen: Tibber (dynamische Preise, braucht den API-Token) oder ein fester Preis rund um die Uhr. Solar-Prognose-Sensoren (Rest heute, morgen) wählen, damit der Optimierer die Sonne einplant. Ohne Token gibt es keine Preise.",
+      "tariff": {
+        "title": "Tarif + Solar-Prognose",
+        "description": "Tarif wählen: Tibber (dynamische Preise) oder ein fester Preis rund um die Uhr. Der nächste Schritt fragt nur noch, was der Tarif braucht. Solar-Prognose-Sensoren (Rest heute, morgen) lassen den Optimierer die Sonne einplanen; beide optional.",
         "data": {
           "tariff": "Tarif",
-          "fixed_price": "Festpreis (ct/kWh)",
-          "tibber_token": "Tibber-API-Token",
-          "forecast_entity": "Solar-Prognose-Sensor (verbleibend heute, kWh)",
-          "forecast_tomorrow_entity": "Solar-Prognose-Sensor (morgen, kWh — optional)"
+          "forecast_entity": "Solar-Prognose-Sensor (Rest heute, kWh)",
+          "forecast_tomorrow_entity": "Solar-Prognose-Sensor (morgen, kWh – optional)"
         },
         "data_description": {
-          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert. Der Tibber-Token bleibt für den Rückwechsel gespeichert.",
-          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler.",
-          "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie über das Tageslicht von morgen und plant das Netzladen der Nacht darum herum."
+          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert.",
+          "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie auf das morgige Tageslicht und plant die Netzladung in der Nacht danach."
+        }
+      },
+      "fixed_price": {
+        "title": "Festpreis",
+        "description": "Dein Preis pro kWh rund um die Uhr.",
+        "data": {
+          "fixed_price": "Festpreis (ct/kWh)"
+        },
+        "data_description": {
+          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler. Der Tibber-Token bleibt für den Rückwechsel gespeichert."
+        }
+      },
+      "tibber": {
+        "title": "Tibber",
+        "description": "Tibber-API-Token eintragen. Leer lassen, um ohne Preise zu laufen: nur Nulleinspeisung.",
+        "data": {
+          "tibber_token": "Tibber-API-Token"
         }
       },
       "tibber_home": {
@@ -50,18 +64,32 @@
     "step": {
       "init": {
         "title": "charge44-Optionen",
-        "description": "Tarif, Tibber-Token oder Solar-Prognose-Sensor ändern. Mit Tibber und leerem Token gibt es keine Preise: nur Nulleinspeisung.",
+        "description": "Tarif oder Solar-Prognose-Sensoren ändern. Der nächste Schritt fragt nach dem Festpreis oder dem Tibber-Token.",
         "data": {
           "tariff": "Tarif",
-          "fixed_price": "Festpreis (ct/kWh)",
-          "tibber_token": "Tibber-API-Token",
           "forecast_entity": "Solar-Prognose-Sensor",
           "forecast_tomorrow_entity": "Solar-Prognose-Sensor (morgen)"
         },
         "data_description": {
-          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert. Der Tibber-Token bleibt für den Rückwechsel gespeichert.",
-          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler.",
-          "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie über das Tageslicht von morgen und plant das Netzladen der Nacht darum herum."
+          "tariff": "Tibber: Der Plan lädt und hält nach Preis. Festpreis: Der Akku versorgt das Haus und lädt nur aus dem Netz, damit der Eigenverbrauch ihn nicht leert.",
+          "forecast_tomorrow_entity": "PV-Summe für morgen. Der Optimierer verteilt sie auf das morgige Tageslicht und plant die Netzladung in der Nacht danach."
+        }
+      },
+      "fixed_price": {
+        "title": "Festpreis",
+        "description": "Dein Preis pro kWh rund um die Uhr.",
+        "data": {
+          "fixed_price": "Festpreis (ct/kWh)"
+        },
+        "data_description": {
+          "fixed_price": "Bruttopreis pro kWh inkl. MwSt., wie auf der Rechnung. Gilt für den Plan und die Euro-Zähler. Der Tibber-Token bleibt für den Rückwechsel gespeichert."
+        }
+      },
+      "tibber": {
+        "title": "Tibber",
+        "description": "Tibber-API-Token eintragen. Leer lassen, um ohne Preise zu laufen: nur Nulleinspeisung.",
+        "data": {
+          "tibber_token": "Tibber-API-Token"
         }
       },
       "pick_home": {

@@ -55,11 +55,12 @@ Copy `custom_components/charge44/` into `<HA_config>/custom_components/charge44/
 
 ## Setup
 
-Three steps in the config flow:
+The config flow:
 
 1. **Devices** — the plugin scans MQTT for 3 seconds and offers detected Zendure SNs and Shelly IDs as dropdowns. Manual entry stays available if your devices don't auto-detect.
-2. **Tariff + solar forecast** (all optional) — choose **Tibber** and paste the API token, or **Fixed price** and enter it in ct/kWh (gross, as on the bill); pick the solar sensor for *remaining today* and the one for *tomorrow*. Tibber with an empty token gives zero-export regulation only.
-3. **Tibber home** — only shown when the account has multiple homes.
+2. **Tariff + solar forecast** — choose **Tibber** or **Fixed price**; optionally pick the solar sensor for *remaining today* and the one for *tomorrow*.
+3. **Fixed price** or **Tibber** — only the one for your tariff: the price in ct/kWh (gross, as on the bill), or the API token. Tibber with an empty token gives zero-export regulation only.
+4. **Tibber home** — only shown when the account has multiple homes.
 
 Tariff, fixed price, token, home and forecast sensors can be changed later via **Configure** (options flow); saving reloads the integration. On a fixed price the Tibber token stays stored, so switching back needs no new token.
 
@@ -214,6 +215,7 @@ pytest tests/ -v
 ```
 
 Suites:
+- `tests/test_config_flow.py` — setup and options dialogs: the tariff step leads to the fixed-price or the Tibber step
 - `tests/test_fixed_price.py` — fixed tariff: the price timeline (DST days included), fetch, health, a plan that always covers the house
 - `tests/test_optimizer.py` — the DP: charging only when it pays, holding for pricier slots, partial charges, PV, negative prices, SOC limits; sun-bow PV distribution
 - `tests/test_load_profile.py` — weekday × hour profile, learning, fallbacks, persistence

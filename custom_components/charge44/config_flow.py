@@ -81,7 +81,7 @@ class Charge44ConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_SHELLY_ID: user_input[CONF_SHELLY_ID],
                 CONF_ZENDURE_BATTERY_SNS: battery_sns,
             }
-            return await self.async_step_tibber()
+            return await self.async_step_tariff()
 
         schema = vol.Schema(
             {
@@ -91,51 +91,17 @@ class Charge44ConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
-    async def async_step_tibber(self, user_input=None):
-        errors: dict[str, str] = {}
+    async def async_step_tariff(self, user_input=None):
+        """Tariff and solar forecast; the next step asks only what the tariff needs."""
         if user_input is not None:
-            token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip()
             self._forecasts = _forecast_options(user_input)
             if user_input.get(CONF_TARIFF) == TARIFF_FIXED:
-                price = user_input.get(CONF_FIXED_PRICE)
-                if not price or price <= 0:
-                    errors[CONF_FIXED_PRICE] = "fixed_price_required"
-                else:
-                    return self.async_create_entry(
-                        title="charge44",
-                        data={
-                            **self._devices,
-                            **self._forecasts,
-                            CONF_TARIFF: TARIFF_FIXED,
-                            CONF_FIXED_PRICE: float(price),
-                        },
-                    )
-            elif not token:
-                # Skip Tibber; apply forecast if set and finish.
-                return self.async_create_entry(
-                    title="charge44", data={**self._devices, **self._forecasts}
-                )
-            else:
-                session = async_get_clientsession(self.hass)
-                client = TibberApiClient(session, token)
-                homes = await client.async_get_homes()
-                if not homes:
-                    errors["base"] = "invalid_token"
-                else:
-                    self._tibber_token = token
-                    self._homes = homes
-                    if len(homes) == 1:
-                        return self.async_create_entry(
-                            title="charge44",
-                            data=self._build_data(homes[0]["id"]),
-                        )
-                    return await self.async_step_tibber_home()
+                return await self.async_step_fixed_price()
+            return await self.async_step_tibber()
 
         schema = vol.Schema(
             {
                 vol.Required(CONF_TARIFF, default=TARIFF_TIBBER): _tariff_selector(),
-                vol.Optional(CONF_FIXED_PRICE): _price_selector(),
-                vol.Optional(CONF_TIBBER_TOKEN, default=""): str,
                 vol.Optional(CONF_FORECAST_ENTITY): EntitySelector(
                     EntitySelectorConfig(domain="sensor")
                 ),
@@ -144,6 +110,55 @@ class Charge44ConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
             }
         )
+        return self.async_show_form(step_id="tariff", data_schema=schema)
+
+    async def async_step_fixed_price(self, user_input=None):
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            price = user_input.get(CONF_FIXED_PRICE)
+            if not price or price <= 0:
+                errors[CONF_FIXED_PRICE] = "fixed_price_required"
+            else:
+                return self.async_create_entry(
+                    title="charge44",
+                    data={
+                        **self._devices,
+                        **self._forecasts,
+                        CONF_TARIFF: TARIFF_FIXED,
+                        CONF_FIXED_PRICE: float(price),
+                    },
+                )
+
+        schema = vol.Schema({vol.Required(CONF_FIXED_PRICE): _price_selector()})
+        return self.async_show_form(
+            step_id="fixed_price", data_schema=schema, errors=errors
+        )
+
+    async def async_step_tibber(self, user_input=None):
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip()
+            if not token:
+                # No token: no prices, zero-export regulation only.
+                return self.async_create_entry(
+                    title="charge44", data={**self._devices, **self._forecasts}
+                )
+            session = async_get_clientsession(self.hass)
+            client = TibberApiClient(session, token)
+            homes = await client.async_get_homes()
+            if not homes:
+                errors["base"] = "invalid_token"
+            else:
+                self._tibber_token = token
+                self._homes = homes
+                if len(homes) == 1:
+                    return self.async_create_entry(
+                        title="charge44",
+                        data=self._build_data(homes[0]["id"]),
+                    )
+                return await self.async_step_tibber_home()
+
+        schema = vol.Schema({vol.Optional(CONF_TIBBER_TOKEN, default=""): str})
         return self.async_show_form(
             step_id="tibber", data_schema=schema, errors=errors
         )
@@ -262,64 +277,28 @@ class Charge44OptionsFlow(OptionsFlow):
         self._homes: list[dict[str, Any]] = []
         self._new_opts: dict[str, Any] = {}
 
-    async def async_step_init(self, user_input=None):
-        data = {**self._config_entry.data, **self._config_entry.options}
-        errors: dict[str, str] = {}
+    def _current(self) -> dict[str, Any]:
+        return {**self._config_entry.data, **self._config_entry.options}
 
+    async def async_step_init(self, user_input=None):
+        """Tariff and solar forecast; the next step asks only what the tariff needs."""
+        data = self._current()
         if user_input is not None:
-            token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip() or None
-            tariff = user_input.get(CONF_TARIFF, TARIFF_TIBBER)
-            price = user_input.get(CONF_FIXED_PRICE)
             new_opts = dict(self._config_entry.options)
             new_opts.pop(CONF_FORECAST_ENTITY, None)
             new_opts.pop(CONF_FORECAST_TOMORROW_ENTITY, None)
             new_opts.update(_forecast_options(user_input))
-            new_opts[CONF_TARIFF] = tariff
-            if price:
-                new_opts[CONF_FIXED_PRICE] = float(price)
-            else:
-                new_opts.pop(CONF_FIXED_PRICE, None)
-
-            if tariff == TARIFF_FIXED:
-                if not price or price <= 0:
-                    errors[CONF_FIXED_PRICE] = "fixed_price_required"
-                else:
-                    # The Tibber token stays stored for switching back.
-                    return self.async_create_entry(title="", data=new_opts)
-            elif token is None:
-                new_opts.pop(CONF_TIBBER_TOKEN, None)
-                new_opts.pop(CONF_TIBBER_HOME_ID, None)
-                return self.async_create_entry(title="", data=new_opts)
-            else:
-                # Validate token; if there are multiple homes, jump to selection.
-                session = async_get_clientsession(self.hass)
-                client = TibberApiClient(session, token)
-                homes = await client.async_get_homes()
-                if not homes:
-                    errors["base"] = "invalid_token"
-                else:
-                    self._new_token = token
-                    self._new_opts = new_opts
-                    self._homes = homes
-                    if len(homes) == 1:
-                        new_opts[CONF_TIBBER_TOKEN] = token
-                        new_opts[CONF_TIBBER_HOME_ID] = homes[0]["id"]
-                        return self.async_create_entry(title="", data=new_opts)
-                    return await self.async_step_pick_home()
+            new_opts[CONF_TARIFF] = user_input.get(CONF_TARIFF, TARIFF_TIBBER)
+            self._new_opts = new_opts
+            if new_opts[CONF_TARIFF] == TARIFF_FIXED:
+                return await self.async_step_fixed_price()
+            return await self.async_step_tibber()
 
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_TARIFF, default=data.get(CONF_TARIFF, TARIFF_TIBBER)
                 ): _tariff_selector(),
-                vol.Optional(
-                    CONF_FIXED_PRICE,
-                    description={"suggested_value": data.get(CONF_FIXED_PRICE)},
-                ): _price_selector(),
-                vol.Optional(
-                    CONF_TIBBER_TOKEN,
-                    default=data.get(CONF_TIBBER_TOKEN, ""),
-                ): str,
                 vol.Optional(
                     CONF_FORECAST_ENTITY,
                     description={"suggested_value": data.get(CONF_FORECAST_ENTITY)},
@@ -332,8 +311,66 @@ class Charge44OptionsFlow(OptionsFlow):
                 ): EntitySelector(EntitySelectorConfig(domain="sensor")),
             }
         )
+        return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_fixed_price(self, user_input=None):
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            price = user_input.get(CONF_FIXED_PRICE)
+            if not price or price <= 0:
+                errors[CONF_FIXED_PRICE] = "fixed_price_required"
+            else:
+                # The Tibber token stays stored for switching back.
+                return self.async_create_entry(
+                    title="", data={**self._new_opts, CONF_FIXED_PRICE: float(price)}
+                )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_FIXED_PRICE,
+                    description={"suggested_value": self._current().get(CONF_FIXED_PRICE)},
+                ): _price_selector()
+            }
+        )
         return self.async_show_form(
-            step_id="init", data_schema=schema, errors=errors
+            step_id="fixed_price", data_schema=schema, errors=errors
+        )
+
+    async def async_step_tibber(self, user_input=None):
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = (user_input.get(CONF_TIBBER_TOKEN) or "").strip() or None
+            new_opts = dict(self._new_opts)  # a fixed price stays stored too
+            if token is None:
+                new_opts.pop(CONF_TIBBER_TOKEN, None)
+                new_opts.pop(CONF_TIBBER_HOME_ID, None)
+                return self.async_create_entry(title="", data=new_opts)
+            # Validate token; if there are multiple homes, jump to selection.
+            session = async_get_clientsession(self.hass)
+            client = TibberApiClient(session, token)
+            homes = await client.async_get_homes()
+            if not homes:
+                errors["base"] = "invalid_token"
+            else:
+                self._new_token = token
+                self._new_opts = new_opts
+                self._homes = homes
+                if len(homes) == 1:
+                    new_opts[CONF_TIBBER_TOKEN] = token
+                    new_opts[CONF_TIBBER_HOME_ID] = homes[0]["id"]
+                    return self.async_create_entry(title="", data=new_opts)
+                return await self.async_step_pick_home()
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_TIBBER_TOKEN, default=self._current().get(CONF_TIBBER_TOKEN, "")
+                ): str
+            }
+        )
+        return self.async_show_form(
+            step_id="tibber", data_schema=schema, errors=errors
         )
 
     async def async_step_pick_home(self, user_input=None):
